@@ -1,0 +1,47 @@
+{
+  "runId": "20260717_205700",
+  "createdUtc": "2026-07-18T01:57:51.263691+00:00",
+  "environment": {
+    "os": "Unix 26.5.2",
+    "dotnet": "8.0.29"
+  },
+  "settings": {
+    "OutputDirectory": "./output",
+    "Mode": "both",
+    "InputTokenCounts": [
+      1,
+      5,
+      50,
+      100,
+      500,
+      1000,
+      1500,
+      2000
+    ],
+    "OutputTokenCounts": [
+      1,
+      5,
+      50,
+      100,
+      500,
+      1000,
+      1500,
+      2000
+    ],
+    "Repetitions": 1,
+    "Concurrent": false,
+    "MaxConcurrency": 1,
+    "TimeoutSeconds": 180,
+    "providers": [
+      {
+        "Name": "openai",
+        "Type": "openai",
+        "Enabled": true,
+        "Model": "gpt-4o-mini",
+        "Endpoint": null,
+        "ApiVersion": null,
+        "ApiKeyEnvironmentVariable": null
+      }
+    ]
+  }
+}

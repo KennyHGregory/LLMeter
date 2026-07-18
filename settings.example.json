@@ -1,0 +1,42 @@
+{
+  "outputDirectory": "./output",
+  "mode": "both",
+  "inputTokenCounts": [100, 500, 1000],
+  "outputTokenCounts": [50, 250, 500],
+  "repetitions": 5,
+  "concurrent": false,
+  "maxConcurrency": 4,
+  "timeoutSeconds": 180,
+  "providers": [
+    {
+      "name": "openai",
+      "type": "openai",
+      "enabled": false,
+      "model": "gpt-4o-mini",
+      "apiKeyEnvironmentVariable": "OPENAI_API_KEY"
+    },
+    {
+      "name": "azure",
+      "type": "azureOpenAI",
+      "enabled": false,
+      "model": "YOUR_DEPLOYMENT_NAME",
+      "endpoint": "https://YOUR_RESOURCE.openai.azure.com",
+      "apiVersion": "2024-10-21",
+      "apiKeyEnvironmentVariable": "AZURE_OPENAI_API_KEY"
+    },
+    {
+      "name": "anthropic",
+      "type": "anthropic",
+      "enabled": false,
+      "model": "claude-3-5-haiku-latest",
+      "apiKeyEnvironmentVariable": "ANTHROPIC_API_KEY"
+    },
+    {
+      "name": "gemini",
+      "type": "gemini",
+      "enabled": false,
+      "model": "gemini-2.0-flash",
+      "apiKeyEnvironmentVariable": "GEMINI_API_KEY"
+    }
+  ]
+}
