@@ -12,6 +12,7 @@ public sealed class AppSettings
     public bool Concurrent { get; set; }
     public int MaxConcurrency { get; set; } = 4;
     public int TimeoutSeconds { get; set; } = 180;
+    public bool AvoidInputTokenCaching { get; set; } = true;
     public List<ProviderSettings> Providers { get; set; } = [];
 }
 

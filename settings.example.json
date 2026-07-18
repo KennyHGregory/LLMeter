@@ -7,6 +7,7 @@
   "concurrent": false,
   "maxConcurrency": 4,
   "timeoutSeconds": 180,
+  "avoidInputTokenCaching": true,
   "providers": [
     {
       "name": "openai",

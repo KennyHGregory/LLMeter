@@ -7,7 +7,8 @@ using System.Text.Json;
 namespace LLMeter;
 
 public sealed record LlmRequest(string Prompt, int MaxOutputTokens);
-public sealed record LlmResult(string Text, int? InputTokens, int? OutputTokens, double TotalMs, double FirstTokenMs, double GenerationMs);
+public sealed record LlmResult(string Text, int? InputTokens, int? OutputTokens, int? CachedInputTokens,
+    double TotalMs, double FirstTokenMs, double GenerationMs);
 
 public interface ILlmProvider
 {
@@ -56,7 +57,7 @@ internal abstract class StreamingProvider(ProviderSettings settings, HttpClient 
         using var reader = new StreamReader(stream);
         var text = new StringBuilder();
         double? firstTokenMs = null;
-        int? inputTokens = null, outputTokens = null;
+        int? inputTokens = null, outputTokens = null, cachedInputTokens = null;
         while (await reader.ReadLineAsync(cancellationToken) is { } line)
         {
             if (!TryGetJson(line, out var json)) continue;
@@ -70,16 +71,17 @@ internal abstract class StreamingProvider(ProviderSettings settings, HttpClient 
                 }
                 inputTokens = chunk.InputTokens ?? inputTokens;
                 outputTokens = chunk.OutputTokens ?? outputTokens;
+                cachedInputTokens = chunk.CachedInputTokens ?? cachedInputTokens;
             }
         }
         stopwatch.Stop();
         var first = firstTokenMs ?? stopwatch.Elapsed.TotalMilliseconds;
-        return new(text.ToString(), inputTokens, outputTokens, stopwatch.Elapsed.TotalMilliseconds, first,
+        return new(text.ToString(), inputTokens, outputTokens, cachedInputTokens, stopwatch.Elapsed.TotalMilliseconds, first,
             Math.Max(0, stopwatch.Elapsed.TotalMilliseconds - first));
     }
 
     protected abstract HttpRequestMessage BuildRequest(LlmRequest request);
-    protected abstract (string? Text, int? InputTokens, int? OutputTokens) ParseChunk(JsonElement json);
+    protected abstract (string? Text, int? InputTokens, int? OutputTokens, int? CachedInputTokens) ParseChunk(JsonElement json);
     protected virtual bool TryGetJson(string line, out JsonDocument json)
     {
         json = null!;
@@ -112,19 +114,21 @@ internal sealed class OpenAiProvider(ProviderSettings settings, HttpClient clien
         return message;
     }
 
-    protected override (string?, int?, int?) ParseChunk(JsonElement json)
+    protected override (string?, int?, int?, int?) ParseChunk(JsonElement json)
     {
         string? text = null;
         if (json.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0 &&
             choices[0].TryGetProperty("delta", out var delta) && delta.TryGetProperty("content", out var content))
             text = content.GetString();
-        int? input = null, output = null;
+        int? input = null, output = null, cachedInput = null;
         if (json.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
         {
             if (usage.TryGetProperty("prompt_tokens", out var i)) input = i.GetInt32();
             if (usage.TryGetProperty("completion_tokens", out var o)) output = o.GetInt32();
+            if (usage.TryGetProperty("prompt_tokens_details", out var details) &&
+                details.TryGetProperty("cached_tokens", out var cached)) cachedInput = cached.GetInt32();
         }
-        return (text, input, output);
+        return (text, input, output, cachedInput);
     }
 }
 
@@ -140,9 +144,9 @@ internal sealed class AnthropicProvider(ProviderSettings settings, HttpClient cl
         return message;
     }
 
-    protected override (string?, int?, int?) ParseChunk(JsonElement json)
+    protected override (string?, int?, int?, int?) ParseChunk(JsonElement json)
     {
-        string? text = null; int? input = null, output = null;
+        string? text = null; int? input = null, output = null, cachedInput = null;
         if (json.TryGetProperty("delta", out var delta))
         {
             if (delta.TryGetProperty("text", out var t)) text = t.GetString();
@@ -152,13 +156,15 @@ internal sealed class AnthropicProvider(ProviderSettings settings, HttpClient cl
         {
             if (usage.TryGetProperty("input_tokens", out var i)) input = i.GetInt32();
             if (usage.TryGetProperty("output_tokens", out var o)) output = o.GetInt32();
+            if (usage.TryGetProperty("cache_read_input_tokens", out var c)) cachedInput = c.GetInt32();
         }
         if (json.TryGetProperty("usage", out var rootUsage))
         {
             if (rootUsage.TryGetProperty("input_tokens", out var i)) input = i.GetInt32();
             if (rootUsage.TryGetProperty("output_tokens", out var o)) output = o.GetInt32();
+            if (rootUsage.TryGetProperty("cache_read_input_tokens", out var c)) cachedInput = c.GetInt32();
         }
-        return (text, input, output);
+        return (text, input, output, cachedInput);
     }
 }
 
@@ -175,18 +181,19 @@ internal sealed class GeminiProvider(ProviderSettings settings, HttpClient clien
         return message;
     }
 
-    protected override (string?, int?, int?) ParseChunk(JsonElement json)
+    protected override (string?, int?, int?, int?) ParseChunk(JsonElement json)
     {
         string? text = null;
         if (json.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0 &&
             candidates[0].TryGetProperty("content", out var content) && content.TryGetProperty("parts", out var parts) && parts.GetArrayLength() > 0 &&
             parts[0].TryGetProperty("text", out var t)) text = t.GetString();
-        int? input = null, output = null;
+        int? input = null, output = null, cachedInput = null;
         if (json.TryGetProperty("usageMetadata", out var usage))
         {
             if (usage.TryGetProperty("promptTokenCount", out var i)) input = i.GetInt32();
             if (usage.TryGetProperty("candidatesTokenCount", out var o)) output = o.GetInt32();
+            if (usage.TryGetProperty("cachedContentTokenCount", out var c)) cachedInput = c.GetInt32();
         }
-        return (text, input, output);
+        return (text, input, output, cachedInput);
     }
 }

@@ -11,7 +11,7 @@ LLMeter is a .NET 8 console application for measuring how LLM input and output t
 5. Set the corresponding environment variable, such as `OPENAI_API_KEY`, or add an `apiKey` property locally.
 6. Run the command again.
 
-`settings.json` contains token targets, repetitions, concurrency, timeouts, provider details, and the output directory. It is excluded from Git. API keys in environment variables are recommended.
+`settings.json` contains token targets, repetitions, concurrency, timeouts, caching behavior, provider details, and the output directory. It is excluded from Git. API keys in environment variables are recommended.
 
 ## Command-line overrides
 
@@ -50,5 +50,6 @@ The default `../output` path is resolved from the process working directory. Whe
 - Output limits and prompts cannot force a model to emit an exact token count. LLMeter records both the requested target and actual provider-reported usage.
 - Input prompts are generated to approximate the configured target. Provider tokenizers differ, so provider-reported input tokens are the authoritative measurement.
 - The CSV `measured_tokens` column and chart x-axis use `input_tokens` for input tests and `output_tokens` for output tests. `target_tokens` is retained only to show which configured test produced the observation.
+- `avoidInputTokenCaching` defaults to `true`. Input-test prompts begin with a unique request marker so automatic prefix caches do not match across samples. The CSV records any provider-reported cache hits in `cached_input_tokens`; zero is the expected value for an uncached request.
 
 See [REQUIREMENTS.md](REQUIREMENTS.md) for the functional specification.

@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace LLMeter;
 
 public sealed record BenchmarkResult(string RunId, string Provider, string Model, string Mode, int TargetTokens,
-    int Repetition, int? InputTokens, int? OutputTokens, double TotalMs, double FirstTokenMs, double GenerationMs,
+    int Repetition, int? InputTokens, int? OutputTokens, int? CachedInputTokens, double TotalMs, double FirstTokenMs, double GenerationMs,
     bool Success, string? Error)
 {
     public int? MeasuredTokens => Mode == "input" ? InputTokens : OutputTokens;
@@ -44,31 +44,33 @@ public sealed class BenchmarkRunner(AppSettings settings, IReadOnlyList<ILlmProv
         _ => throw new InvalidOperationException("Mode must be input, output, or both.")
     };
 
-    private static async Task<BenchmarkResult> RunOne(string runId, ILlmProvider provider, string mode, int count, int repetition, CancellationToken token)
+    private async Task<BenchmarkResult> RunOne(string runId, ILlmProvider provider, string mode, int count, int repetition, CancellationToken token)
     {
         try
         {
-            var request = mode == "input" ? new LlmRequest(PromptFactory.Input(count), 8) : new LlmRequest(PromptFactory.Output(count), count);
+            var cacheBuster = settings.AvoidInputTokenCaching ? Guid.NewGuid().ToString("N") : null;
+            var request = mode == "input" ? new LlmRequest(PromptFactory.Input(count, cacheBuster), 8) : new LlmRequest(PromptFactory.Output(count), count);
             var result = await provider.CompleteAsync(request, token);
             var measuredTokens = mode == "input" ? result.InputTokens : result.OutputTokens;
-            Console.WriteLine($"{provider.Name,-12} {mode,-6} target={count,-6} measured={measuredTokens?.ToString() ?? "?",-6} sample={repetition} total={result.TotalMs:F0}ms");
+            Console.WriteLine($"{provider.Name,-12} {mode,-6} target={count,-6} measured={measuredTokens?.ToString() ?? "?",-6} cached={result.CachedInputTokens?.ToString() ?? "?",-6} sample={repetition} total={result.TotalMs:F0}ms");
             return new(runId, provider.Name, provider.Model, mode, count, repetition, result.InputTokens, result.OutputTokens,
-                result.TotalMs, result.FirstTokenMs, result.GenerationMs, true, null);
+                result.CachedInputTokens, result.TotalMs, result.FirstTokenMs, result.GenerationMs, true, null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Console.Error.WriteLine($"{provider.Name} {mode} target={count} sample={repetition}: {ex.Message}");
-            return new(runId, provider.Name, provider.Model, mode, count, repetition, null, null, 0, 0, 0, false, ex.Message);
+            return new(runId, provider.Name, provider.Model, mode, count, repetition, null, null, null, 0, 0, 0, false, ex.Message);
         }
     }
 }
 
 public static class PromptFactory
 {
-    public static string Input(int approximateTokens)
+    public static string Input(int approximateTokens, string? cacheBuster)
     {
         var words = Enumerable.Range(0, Math.Max(1, approximateTokens - 20)).Select(i => $"item{i % 100}");
-        return "Read the following test data, then reply only with OK. Test data: " + string.Join(' ', words);
+        var marker = cacheBuster is null ? "" : $"Unique benchmark request: {cacheBuster}. ";
+        return marker + "Read the following test data, then reply only with OK. Test data: " + string.Join(' ', words);
     }
 
     public static string Output(int tokens) => $"Write continuous plain English prose containing as close as possible to exactly {tokens} tokens. " +
@@ -97,6 +99,7 @@ public static class ArtifactWriter
                 settings.Concurrent,
                 settings.MaxConcurrency,
                 settings.TimeoutSeconds,
+                settings.AvoidInputTokenCaching,
                 providers = settings.Providers.Select(p => new
                 {
                     p.Name, p.Type, p.Enabled, p.Model, p.Endpoint, p.ApiVersion, p.ApiKeyEnvironmentVariable
@@ -116,9 +119,9 @@ public static class ArtifactWriter
 
     private static string Csv(IEnumerable<BenchmarkResult> rows)
     {
-        var b = new StringBuilder("run_id,provider,model,mode,target_tokens,measured_tokens,repetition,input_tokens,output_tokens,total_ms,first_token_ms,generation_ms,success,error\n");
+        var b = new StringBuilder("run_id,provider,model,mode,target_tokens,measured_tokens,repetition,input_tokens,output_tokens,cached_input_tokens,total_ms,first_token_ms,generation_ms,success,error\n");
         foreach (var r in rows) b.AppendLine(string.Join(',', Q(r.RunId), Q(r.Provider), Q(r.Model), r.Mode, r.TargetTokens,
-            r.MeasuredTokens, r.Repetition, r.InputTokens, r.OutputTokens, F(r.TotalMs), F(r.FirstTokenMs), F(r.GenerationMs), r.Success, Q(r.Error)));
+            r.MeasuredTokens, r.Repetition, r.InputTokens, r.OutputTokens, r.CachedInputTokens, F(r.TotalMs), F(r.FirstTokenMs), F(r.GenerationMs), r.Success, Q(r.Error)));
         return b.ToString();
     }
 
