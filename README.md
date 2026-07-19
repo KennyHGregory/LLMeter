@@ -51,5 +51,6 @@ The default `../output` path is resolved from the process working directory. Whe
 - Input prompts are generated to approximate the configured target. Provider tokenizers differ, so provider-reported input tokens are the authoritative measurement.
 - The CSV `measured_tokens` column and chart x-axis use `input_tokens` for input tests and `output_tokens` for output tests. `target_tokens` is retained only to show which configured test produced the observation.
 - `avoidInputTokenCaching` defaults to `true`. Input-test prompts begin with a unique request marker so automatic prefix caches do not match across samples. The CSV records any provider-reported cache hits in `cached_input_tokens`; zero is the expected value for an uncached request.
+- Chart axes round upward to human-friendly intervals instead of displaying arbitrary fractional divisions.
 
 See [REQUIREMENTS.md](REQUIREMENTS.md) for the functional specification.

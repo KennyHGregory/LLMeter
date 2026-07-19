@@ -131,20 +131,24 @@ public static class ArtifactWriter
             .GroupBy(r => new { r.Provider, r.Mode, Tokens = r.MeasuredTokens!.Value })
             .Select(g => new { g.Key, Ms = g.Average(x => x.TotalMs) }).OrderBy(x => x.Key.Tokens).ToList();
         const int width = 1000, height = 600, left = 80, bottom = 70;
-        var maxX = Math.Max(1, points.Select(p => p.Key.Tokens).DefaultIfEmpty(1).Max());
-        var maxY = Math.Max(1, points.Select(p => p.Ms).DefaultIfEmpty(1).Max());
+        var dataMaxX = Math.Max(1, points.Select(p => p.Key.Tokens).DefaultIfEmpty(1).Max());
+        var dataMaxY = Math.Max(1, points.Select(p => p.Ms).DefaultIfEmpty(1).Max());
+        const int tickCount = 5;
+        var xTickStep = NiceTickStep(dataMaxX, tickCount);
+        var yTickStep = NiceTickStep(dataMaxY, tickCount);
+        var maxX = xTickStep * tickCount;
+        var maxY = yTickStep * tickCount;
         var colors = new[] { "#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2" };
         var series = points.GroupBy(p => $"{p.Key.Provider} / {p.Key.Mode}").ToList();
         var b = new StringBuilder($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\"><rect width=\"100%\" height=\"100%\" fill=\"white\"/><text x=\"500\" y=\"30\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"20\">{SecurityElement.Escape(title)}</text><path d=\"M{left} 45V{height-bottom}H970\" fill=\"none\" stroke=\"#222\"/><text x=\"500\" y=\"585\" text-anchor=\"middle\" font-family=\"sans-serif\">Provider-reported tokens</text><text x=\"18\" y=\"300\" transform=\"rotate(-90 18 300)\" text-anchor=\"middle\" font-family=\"sans-serif\">Latency (ms)</text>");
-        const int tickCount = 5;
         for (var tick = 0; tick <= tickCount; tick++)
         {
             var x = left + tick * (890d / tickCount);
-            var tokenValue = maxX * tick / (double)tickCount;
+            var tokenValue = xTickStep * tick;
             b.Append($"<path d=\"M{x:F1} 45V{height-bottom}\" stroke=\"#e5e7eb\"/><path d=\"M{x:F1} {height-bottom}v6\" stroke=\"#222\"/><text x=\"{x:F1}\" y=\"{height-bottom+23}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"12\">{AxisNumber(tokenValue)}</text>");
 
             var y = height - bottom - tick * (480d / tickCount);
-            var latencyValue = maxY * tick / tickCount;
+            var latencyValue = yTickStep * tick;
             b.Append($"<path d=\"M{left} {y:F1}H970\" stroke=\"#e5e7eb\"/><path d=\"M{left-6} {y:F1}h6\" stroke=\"#222\"/><text x=\"{left-10}\" y=\"{y+4:F1}\" text-anchor=\"end\" font-family=\"sans-serif\" font-size=\"12\">{AxisNumber(latencyValue)}</text>");
         }
         b.Append($"<path d=\"M{left} 45V{height-bottom}H970\" fill=\"none\" stroke=\"#222\"/>");
@@ -161,5 +165,14 @@ public static class ArtifactWriter
 
     private static string F(double value) => value.ToString("F3", CultureInfo.InvariantCulture);
     private static string AxisNumber(double value) => Math.Round(value).ToString("N0", CultureInfo.InvariantCulture);
+    private static double NiceTickStep(double maximum, int tickCount)
+    {
+        var roughStep = maximum / tickCount;
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(roughStep)));
+        var normalized = roughStep / magnitude;
+        double[] niceMultipliers = [1, 1.5, 2, 2.5, 5, 10];
+        var multiplier = niceMultipliers.First(value => value >= normalized);
+        return multiplier * magnitude;
+    }
     private static string Q(string? value) => $"\"{(value ?? "").Replace("\"", "\"\"")}\"";
 }
